@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Joshley Wong, computer engineer</title>
+<meta name="description" content="Joshley Wong studies computer engineering at UW–Madison and designs circuit boards, firmware and robots. Wade through the portfolio.">
+<meta name="theme-color" content="#0d3f4a">
+<meta property="og:title" content="Joshley Wong, computer engineer">
+<meta property="og:description" content="A portfolio you wade through.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23eef3ef'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%231f8f92'/%3E%3Ccircle cx='16' cy='14' r='6' fill='none' stroke='%23d8311f' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="loading">
+<a class="skip" href="#plain">Skip to the plain version</a>
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="track" aria-hidden="true"></div>
+
+<header id="bar">
+  <a class="who" href="#home">Joshley Wong</a>
+  <nav aria-label="Sections">
+    <a href="#education" data-to="courses">Education</a>
+    <a href="#experience" data-to="job0">Experience</a>
+    <a href="#projects" data-to="robot">Projects</a>
+    <a href="#skills" data-to="skills">Skills</a>
+    <a href="#contact" data-to="contact">Contact</a>
+  </nav>
+</header>
+
+<div id="actions" aria-live="polite"></div>
+<p id="hint">Scroll to wade in. Drag to look around. Touch things.</p>
+<div id="switches">
+  <button type="button" id="light" aria-pressed="true">Daylight</button>
+  <button type="button" id="sound" aria-pressed="false">Sound</button>
+  <button type="button" id="toplain">Plain version</button>
+</div>
+<div id="cursor" aria-hidden="true"><i></i><span></span></div>
+
+<dialog id="card" aria-labelledby="card-title"></dialog>
+<main id="plain" tabindex="-1"></main>
+<div id="veil" role="status"><p>Filling the pool<span id="fill"></span></p></div>
+<noscript><style>#veil,#view,#track,#bar,#switches,#hint{display:none}</style><p>Joshley Wong studies computer engineering at UW–Madison. Email <a href="mailto:jwong64@wisc.edu">jwong64@wisc.edu</a>, or read the <a href="./resume/joshley-wong-hardware.pdf">hardware résumé</a> or the <a href="./resume/joshley-wong-software-ai.pdf">software and AI résumé</a>.</p></noscript>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

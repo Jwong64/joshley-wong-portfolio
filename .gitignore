@@ -1,0 +1,6 @@
+node_modules
+dist
+.playwright-mcp
+
+# original uploads; the served copies live in public/resume
+/*.pdf
