@@ -26,7 +26,7 @@ export class Engine {
     this.mobile = matchMedia('(pointer: coarse)').matches;
     this.scale = 1; this.maxDpr = this.mobile ? 1.35 : 1.6;
     this.cam = new THREE.PerspectiveCamera(42, 1, 0.08, 130);
-    this.scene = new THREE.Scene(); this.waterScene = new THREE.Scene();
+    this.scene = new THREE.Scene(); this.waterScene = new THREE.Scene(); this.air = new THREE.Scene(); this.stages = [];
     this.scene.matrixWorldAutoUpdate = true;
     this.u = {
       uTime: { value: 0 }, uDay: { value: 0 }, uNight: { value: 1 }, uUV: { value: 0 }, uClean: { value: 0 }, uClip: { value: 0 }, uLite: { value: 0 }, uFogDen: { value: 0.006 }, uTorch: { value: 0 }, uEnvAmt: { value: 0 }, uSunAmt: { value: 0 },
@@ -81,6 +81,7 @@ export class Engine {
     }
     this.signs = {}; const aniso = this.r.capabilities.getMaxAnisotropy();
     for (const d of w.decals) {
+      if (d.id !== 'name') { this.signs[d.id] = { d }; continue; } // only the lobby is glazed on; media.js builds the rest
       const room = Object.values(this.rooms).find(r => d.v0 >= r.chunk.v0 && d.v0 < r.chunk.v1);
       const t = new THREE.CanvasTexture(drawSign(d.id, d.w, d.h, this.mobile ? 1024 : 2048)); t.format = THREE.RedFormat; t.anisotropy = Math.min(8, aniso); t.colorSpace = THREE.NoColorSpace;
       const mat = new THREE.ShaderMaterial({ vertexShader: S.surfVert, fragmentShader: S.surfFrag, defines: { DECAL: 1 }, uniforms: { ...room.u, uMap: { value: t }, uInk: { value: V3(...ink(d.id)) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -93,11 +94,13 @@ export class Engine {
   #env() { return [0, 1].map(() => new THREE.WebGLCubeRenderTarget(128, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); }
 
   // Material for anything that is not a wall
-  prop(probe, { color = 0xffffff, gloss = 0.5, metal = 0, clear = 0, emit, glow = 0, map, room, defines = {}, style = 0, fx } = {}) {
+  prop(probe, { color = 0xffffff, gloss = 0.5, metal = 0, clear = 0, emit, glow = 0, map, room, defines = {}, style = 0, fx, skin, bend, uniforms = {}, ...rest } = {}) {
     const c = new THREE.Color(color), sh = probes[probe].sh, env = this.rooms[room || probe.replace(/\d$/, m => (probe.startsWith('bay') ? m : ''))].env;
-    if (map) defines.MAPPED = 1;
-    return new THREE.ShaderMaterial({ vertexShader: S.propVert, fragmentShader: S.propFrag, defines, side: THREE.DoubleSide, uniforms: { ...this.u, uSH: { value: sh.map(v => new THREE.Vector4(...v)) }, uGloss: { value: gloss }, uMetal: { value: metal }, uClear: { value: clear }, uFx: fx || (probe === 'bay2' ? this.u.uUV : { value: 0 }), uGlow: { value: glow }, uTint: { value: V3(c.r, c.g, c.b) }, uEmit: { value: emit ? V3(...emit) : V3(1, 1, 1) }, uEnvD: { value: env[0].texture }, uEnvN: { value: env[1].texture }, uMap: { value: map || null }, uStyle: { value: style } } });
+    if (map) defines.MAPPED = 1; if (skin) defines.SKIN = 1; if (bend) defines.BEND = 1;
+    return new THREE.ShaderMaterial({ vertexShader: S.propVert.replace('/*BEND*/', bend || ''), fragmentShader: S.propFrag.replace('/*SKIN*/', skin || ''), defines, side: THREE.DoubleSide, ...rest, uniforms: { ...this.u, ...uniforms, uSH: { value: sh.map(v => new THREE.Vector4(...v)) }, uGloss: { value: gloss }, uMetal: { value: metal }, uClear: { value: clear }, uFx: fx || (probe === 'bay2' ? this.u.uUV : { value: 0 }), uGlow: { value: glow }, uTint: { value: V3(c.r, c.g, c.b) }, uEmit: { value: emit ? V3(...emit) : V3(1, 1, 1) }, uEnvD: { value: env[0].texture }, uEnvN: { value: env[1].texture }, uMap: { value: map || null }, uStyle: { value: style } } });
   }
+
+  airMat(frag, uniforms = {}, rest = {}) { const w = this.water.uniforms; return new THREE.ShaderMaterial({ vertexShader: S.airVert, fragmentShader: S.airHead + frag, uniforms: { ...this.u, uDepth: w.uDepth, uRes: w.uRes, uNF: w.uNF, ...uniforms }, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...rest }); }
 
   // The sun never moves, so its shadow map is drawn once
   bakeSun(casters) {
@@ -111,12 +114,15 @@ export class Engine {
     this.surf.children.forEach(add); casters.forEach(o => o.traverse(m => m.isMesh && add(m)));
     this.r.setRenderTarget(rt); this.r.clear(); this.r.render(sc, cam); this.u.uShadow.value = t; this.sunRT = rt;
   }
-  captureEnv() {
+  // One room at a time, with a pause between, so a slow graphics card is never held up for long
+  async captureEnv() {
+    const pause = () => new Promise(f => setTimeout(f, 0)), gl = this.r.getContext(), shown = this.stages.map(g => g.visible); this.stages.forEach(g => g.visible = false);
     const u = this.u, keep = [u.uDay.value, u.uNight.value, u.uSunAmt.value, u.uEnvAmt.value, u.uTorch.value]; u.uEnvAmt.value = 0; u.uTorch.value = 0; u.uLamp.value.fill(1);
     this.#sim(1 / 60);
     // nothing may sample a cubemap while it is being drawn, so everything borrows a blank one
     const blank = new THREE.WebGLCubeRenderTarget(4, { type: HF }), held = new Map(); this.scene.traverse(o => { const m = o.material?.uniforms; if (m?.uEnvD && !held.has(m)) { held.set(m, [m.uEnvD.value, m.uEnvN.value]); m.uEnvD = { value: blank.texture }; m.uEnvN = { value: blank.texture }; } });
-    for (const R of Object.values(this.rooms)) R.env.forEach((t, n) => { u.uDay.value = n ? 0 : 1; u.uNight.value = n ? 1 : 0; u.uSunAmt.value = n ? 0 : 1; const c = new THREE.CubeCamera(0.1, 60, t); c.position.set(...R.p); this.r.autoClear = true; c.update(this.r, this.scene); this.r.autoClear = false; });
+    for (const R of Object.values(this.rooms)) for (const [n, t] of R.env.entries()) { u.uDay.value = n ? 0 : 1; u.uNight.value = n ? 1 : 0; u.uSunAmt.value = n ? 0 : 1; const c = new THREE.CubeCamera(0.1, 60, t); c.position.set(...R.p); this.r.autoClear = true; c.update(this.r, this.scene); this.r.autoClear = false; gl.flush(); await pause(); }
+    this.stages.forEach((g, i) => g.visible = shown[i]);
     held.forEach(([a, b], m) => { m.uEnvD.value = a; m.uEnvN.value = b; });
     [u.uDay.value, u.uNight.value, u.uSunAmt.value, u.uEnvAmt.value, u.uTorch.value] = keep;
   }
@@ -144,10 +150,10 @@ export class Engine {
       const c = this.rcam; const f = V3(0, 0, -1).transformDirection(cam.matrixWorld), up = V3(0, 1, 0).transformDirection(cam.matrixWorld);
       c.position.set(cam.position.x, -cam.position.y, cam.position.z); c.up.set(up.x, -up.y, up.z).negate(); c.lookAt(cam.position.x + f.x, -(cam.position.y + f.y), cam.position.z + f.z); c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse); c.updateMatrixWorld();
       this.reflMat.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-      u.uClip.value = 1; u.uLite.value = 1; r.setRenderTarget(this.refl); r.setClearColor(new THREE.Color(u.uFogCol.value.x, u.uFogCol.value.y, u.uFogCol.value.z), 1); r.clear(); r.render(this.scene, c); u.uClip.value = 0; u.uLite.value = 0;
+      u.uClip.value = 1; u.uLite.value = 1; r.setRenderTarget(this.refl); r.setClearColor(new THREE.Color(u.uFogCol.value.x, u.uFogCol.value.y, u.uFogCol.value.z), 1); r.clear(); r.render(this.scene, c); r.render(this.air, c); u.uClip.value = 0; u.uLite.value = 0;
     }
     r.setRenderTarget(this.A); r.setClearColor(new THREE.Color(u.uFogCol.value.x, u.uFogCol.value.y, u.uFogCol.value.z), 1); r.clear(); r.render(this.scene, cam);
-    this.blit(m.copy, this.B); r.render(this.waterScene, cam);
+    this.blit(m.copy, this.B); r.render(this.waterScene, cam); if (above) r.render(this.air, cam);
     m.vol.uniforms.uInvVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
     const sun = u.uSunAmt.value; if (sun > .01) { this.quad.material = m.vol; r.setRenderTarget(this.vol); this.qcSync(cam); r.render(this.qs, this.volCam); }
     const k = (above ? 0.0075 : 0.03) * this.shafts; m.fin.uniforms.uVolCol.value.set(1, .9, .72).multiplyScalar(sun * k); if (!above) m.fin.uniforms.uVolCol.value.set(.35, .9, .85).multiplyScalar(sun * k);

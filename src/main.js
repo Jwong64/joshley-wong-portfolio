@@ -1,5 +1,6 @@
 import { Engine, THREE, L } from './engine.js';
 import { makeProps, damp } from './props.js';
+import { makeMedia } from './media.js';
 import { makeSound } from './sound.js';
 import { sample, screenOf, STOPS, SCREENS } from './tour.js';
 import { person, school, jobs, projects, skills } from './content.js';
@@ -36,13 +37,16 @@ async function boot() {
   const fill = p => $('#fill').style.setProperty('--p', p * 100 + '%');
   try {
     fill(.1); await Promise.all([800, 700, 600].map(w => document.fonts.load(`${w} 40px "Overpass Variable"`, 'Jo–“'))); fill(.25);
-    E = new Engine($('#view')); await E.load(p => fill(.25 + p * .6)); P = makeProps(E, sound); layout(); E.resize(innerWidth, innerHeight); E.bakeSun(P.casters); E.captureEnv(); fill(1);
+    E = new Engine($('#view')); await E.load(p => fill(.25 + p * .6)); P = makeProps(E, sound); makeMedia(E, P, sound, calm); layout(); E.resize(innerWidth, innerHeight); E.bakeSun(P.casters); await warm(); await E.captureEnv(); fill(1);
   } catch (err) { console.error(err); E = null; body.classList.remove('loading'); $('[data-wade]').parentElement.remove(); setPlain(true); return; }
   wire(); E.u.uEnvAmt.value = 1; const h = location.hash.slice(1), to = { education: 'courses', experience: 'job0', projects: 'robot', skills: 'skills', contact: 'contact' }[h] || (STOPS.some(s => s.id === h) ? h : null);
   if (to) { cur = tgt = screenOf(to); scrollTo(0, cur * PER()); } else scrollTo(0, 0);
   if (h === 'plain') setPlain(true);
   requestAnimationFrame(t => { last = t; frame(t); body.classList.remove('loading'); body.classList.add('ready'); setTimeout(() => setLight(true), to ? 0 : 1100); });
 }
+
+// Compile the shaders before they are needed, off the main thread where the browser allows it
+async function warm() { E.r.setRenderTarget(E.A); await Promise.race([Promise.all([E.r.compileAsync(E.scene, E.cam), E.r.compileAsync(E.air, E.cam)]), new Promise(f => setTimeout(f, 9000))]).catch(() => {}); }
 
 // Lights --------------------------------------------------------------------------------------------------------------
 function setLight(v) { dayGoal = v ? 1 : 0; E.isDay = v; $('#light').setAttribute('aria-pressed', v); }
@@ -78,6 +82,7 @@ function wire() {
   addEventListener('scroll', () => { if (!plain && !auto) tgt = scrollY / PER(); }, { passive: true });
   addEventListener('wheel', e => { auto = null; if (e.shiftKey && !plain) { e.preventDefault(); zoomGoal = clamp(zoomGoal - (e.deltaY || e.deltaX) * .0012, 0, 1); } }, { passive: false });
   addEventListener('keydown', e => { if (plain || card.open || e.altKey || e.ctrlKey || e.metaKey) return; const f = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key] || (e.key === ' ' && e.target === body ? 1 : 0); if (f) { e.preventDefault(); const from = auto ? auto.to : tgt, n = f > 0 ? STOPS.find(s => s.s > from + .06) : STOPS.findLast(s => s.s < from - .06); if (n) go(n.id); } if (e.key === 'Home') { e.preventDefault(); go('home'); } if (e.key === 'End') { e.preventDefault(); go('contact'); } });
+  $('#view').addEventListener('webglcontextrestored', () => { E.bakeSun(P.casters); E.captureEnv(); });
   const v = $('#view'), cu = $('#cursor');
   const mv = e => { M.x = e.clientX / innerWidth * 2 - 1; M.y = 1 - e.clientY / innerHeight * 2; M.in = true; cu.classList.add('in'); cu.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; };
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mv(e); cu.classList.toggle('in', e.target === v); } if (drag.on) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.d += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; const k = 74 / innerHeight; look.x = clamp(look.x + dx * k * 1.2, -150, 150); if (e.pointerType === 'mouse') look.y = clamp(look.y + dy * k, -48, 48); else mv(e); } });
@@ -93,7 +98,7 @@ function wire() {
   P.signHot('contact', { from: 19.4, to: 99, label: q => ['Write an email', 'Open LinkedIn', 'Open GitHub'][row(q)], click: q => { const r = row(q); if (r === 0) location.href = `mailto:${person.email}`; else open(r === 1 ? person.linkedin : person.github, '_blank', 'noopener'); } });
   P.signHot('exitdoor', { from: 19.4, to: 99, label: 'Leave', click: leave }); { const m = new THREE.Mesh(new THREE.BoxGeometry(.4, 2.8, 1.8)); m.position.set(184.2, 1.7, -35.7); m.updateMatrixWorld(); P.hots.push({ proxy: m, from: 19.4, to: 99, label: 'Leave', click: leave }); }
 }
-const row = q => clamp(Math.floor((5.05 - q.y) / 1.0), 0, 2);
+const row = q => clamp(Math.floor((4.78 - q.y) / 1.0), 0, 2);
 // The way out leads to the lobby
 function leave() { E.fadeCol.set(1, .97, .9); fadeGoal = 1; sound.click(); setTimeout(() => { scrollTo(0, 0); cur = tgt = 0; look.x = look.y = 0; history.replaceState(null, '', ' '); setTimeout(() => { fadeGoal = 0; }, 250); }, 900); }
 
@@ -126,7 +131,7 @@ function frame(t) {
   if (C.water && M.in) { C.vx = (C.water.x - prevW.x) / dt; C.vz = (C.water.z - prevW.z) / dt; C.speed = Math.hypot(C.vx, C.vz); if (C.speed > .25 && C.speed < 90) { const n = Math.min(5, 1 + Math.floor(C.speed * dt / .16)); for (let i = 1; i <= n; i++) E.drop(prevW.x + (C.water.x - prevW.x) * i / n, prevW.z + (C.water.z - prevW.z) * i / n, .17, Math.min(.05, .010 + C.speed * .0035)); } prevW.copy(C.water); } else { C.vx = C.vz = C.speed = 0; }
   if (Math.random() < dt * .5 && !under) E.drop(cam.position.x + (Math.random() - .5) * 13 + dir.x * 6, cam.position.z + (Math.random() - .5) * 13 + dir.z * 6, .12, .10);
   { const d = (cam.position.z - 3.3) / -C.ray.direction.z; const nx = C.ray.origin.x + C.ray.direction.x * d; C.vsx = clamp(((nx - (C.near?.x ?? nx)) / dt), -6, 6); C.near = s.k < 1 && d > 0 ? { x: nx, y: C.ray.origin.y + C.ray.direction.y * d } : null; }
-  for (const f of P.update) f(dt, t / 1000, C);
+  P.flip = flip; for (const f of P.update) f(dt, t / 1000, C);
   const b = M.in && !drag.on && E.frame % 2 === 0 ? P.pick(C.ray, C.pos) : hot; if (b !== hot || b) { hot = b; const cu = $('#cursor'); cu.classList.toggle('hot', !!b); if (b) { const l = typeof b.h.label === 'function' ? b.h.label(b.i.point) : b.h.label; if (cu.lastElementChild.textContent !== l) cu.lastElementChild.textContent = l; b.h.hover?.(); } }
   // interface colour follows the room
   const dark = day < .5 || under || (s.k > 6.85 && s.k < 9.3) || (s.k > 12.4 && s.k < 13.85); body.classList.toggle('dark', dark);

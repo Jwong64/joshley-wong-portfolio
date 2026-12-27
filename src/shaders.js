@@ -165,12 +165,16 @@ attribute vec2 aT;
 #ifdef ATLAS
 attribute vec2 aCell; attribute float aLift;
 #endif
+/*BEND*/
 void main() {
-  mat4 M = modelMatrix;
+  mat4 M = modelMatrix; vec3 pos = position, nor = normal;
+  #ifdef BEND
+  bend(pos, nor);
+  #endif
   #ifdef USE_INSTANCING
   M = modelMatrix * instanceMatrix;
   #endif
-  vec4 w = M * vec4(position, 1.); vN = normalize(mat3(M) * normal); vC = aCol; vO = position; vUv = uv; vK = 0.; vT = vec2(0.);
+  vec4 w = M * vec4(pos, 1.); vN = normalize(mat3(M) * nor); vC = aCol; vO = position; vUv = uv; vK = 0.; vT = vec2(0.);
   #ifdef USE_INSTANCING_COLOR
   vC *= instanceColor;
   #endif
@@ -195,10 +199,17 @@ uniform samplerCube uEnvD, uEnvN;
 #ifdef MAPPED
 uniform sampler2D uMap;
 #endif
+// A prop can bring its own surface: colour, gloss, metalness, light of its own, opacity
+struct Skin { vec3 a; float gl, mt, al; vec3 glow, N; };
+/*SKIN*/
 vec3 shl(int k, vec3 n) { vec4 q = vec4(1., n); return max(vec3(dot(uSH[k], q), dot(uSH[k + 1], q), dot(uSH[k + 2], q)), 0.); }
 void main() {
   if (uClip > .5 && vP.y < -.01) discard;
   vec3 N = normalize(vN), V = normalize(vP - cameraPosition); if (dot(N, V) > 0.) N = -N;
+  Skin k = Skin(vC * uTint, uGloss, uMetal, 1., vec3(0.), N);
+  #ifdef SKIN
+  skin(k); N = normalize(k.N); if (k.al < .01) discard;
+  #endif
   vec3 L = shl(0, N) * uDay + shl(3, N) * uNight + shl(6, N) * uFx;
   vec3 B = shl(0, -N) * uDay + shl(3, -N) * uNight + shl(6, -N) * uFx;
   float ndl = max(dot(N, -uSunDir), 0.), sv = 0.;
@@ -206,28 +217,36 @@ void main() {
   L += uSunCol * uSunAmt * sv * ndl;
   if (vP.y < 0.) L *= .6 + caustic(vP.xz * .27) * .8; else L *= mix(.72, 1., smoothstep(0., .5, vP.y));
   L += torch(vP, N);
-  vec3 a = vC * uTint; float gl = uGloss;
+  vec3 a = k.a; float gl = k.gl;
   #ifdef MAPPED
   vec4 m = texture2D(uMap, vUv); a *= pow(m.rgb, vec3(2.2)); 
   #endif
   #ifdef TILED
   Tile t = tileAt(vT, int(uStyle + .5), vP, N); a = t.col; gl *= t.gloss;
   #endif
-  vec3 R = reflect(V, N); float F0 = mix(.045, .9, uMetal), F = F0 + (1. - F0) * pow(1. - max(dot(-V, N), 0.), 5.);
+  vec3 R = reflect(V, N); float F0 = mix(.045, .9, k.mt), F = F0 + (1. - F0) * pow(1. - max(dot(-V, N), 0.), 5.);
   vec3 env = textureLod(uEnvD, R, (1. - gl) * 5.).rgb * uDay + textureLod(uEnvN, R, (1. - gl) * 5.).rgb * uNight;
-  vec3 col = a * L * (1. - uMetal);
+  vec3 col = a * L * (1. - k.mt);
   if (uClear > 0.) {
     vec3 rr = refract(V, N, 1. / 1.25); vec3 thru = textureLod(uEnvD, rr, .5).rgb * uDay + textureLod(uEnvN, rr, .5).rgb * uNight;
     float rim = pow(1. - max(dot(-V, N), 0.), 2.);
     col = mix(col, thru * mix(vec3(1.), a * 1.5, .35 + .65 * rim) + a * (L + B) * .10, uClear);
     F *= 1.6;
   }
-  col += env * F * mix(vec3(1.), a, uMetal) * mix(.35, 1., gl);
+  col += env * F * mix(vec3(1.), a, k.mt) * mix(.35, 1., gl);
   float s = pow(max(dot(R, -uSunDir), 0.), mix(20., 700., gl)); col += uSunCol * uSunAmt * sv * s * gl * 3.;
-  col += uEmit * uGlow + a * vK * 1.6;
+  col += uEmit * uGlow + a * vK * 1.6 + k.glow;
   col = medium(col, vP, L);
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(col, k.al);
 }`;
+
+// Thin things in the air (falling water, beams): drawn after the pool surface, so they test depth by hand
+export const airVert = /* glsl */`varying vec3 vP, vO; varying vec2 vUv; varying float vI; attribute float aI; void main() { vO = position; vUv = uv; vI = aI; vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
+export const airHead = common + /* glsl */`
+varying vec3 vP, vO; varying vec2 vUv; varying float vI; uniform sampler2D uDepth; uniform vec2 uRes, uNF;
+float lin(float d) { float z = d * 2. - 1.; return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x)); }
+float clear() { if (vP.y < 0.) return 0.; if (uLite > .5) return 1.; return clamp((lin(texture2D(uDepth, gl_FragCoord.xy / uRes).r) - lin(gl_FragCoord.z)) * 14., 0., 1.); }
+`;
 
 // Water --------------------------------------------------------------------------------------------------
 export const waterVert = /* glsl */`varying vec3 vP; varying vec4 vR; uniform mat4 uReflMat; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; vR = uReflMat * vec4(vP, 1.); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;

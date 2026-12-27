@@ -7,16 +7,16 @@ export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // Give a geometry a flat (or computed) vertex colour so many parts can merge into one mesh
-function paint(g, col) {
+export function paint(g, col) {
   if (g.index) g = g.toNonIndexed(); const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(), p = V3();
   for (let i = 0; i < n; i++) { if (typeof col === 'function') { const f = i - i % 3; p.set(0, 0, 0); for (let k = 0; k < 3; k++) p.add(V3().fromBufferAttribute(g.attributes.position, f + k)); c.set(col(p.divideScalar(3))); } else c.set(col); a.set([c.r, c.g, c.b], i * 3); }
   g.setAttribute('aCol', new THREE.BufferAttribute(a, 3)); return g;
 }
-const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); return g.translate(x, y, z); };
-const rbox = (w, h, d, r = 0.04, s = 4) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const cyl = (r0, r1, h, n = 24) => new THREE.CylinderGeometry(r0, r1, h, n);
+export const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); return g.translate(x, y, z); };
+export const rbox = (w, h, d, r = 0.04, s = 4) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const cyl = (r0, r1, h, n = 24) => new THREE.CylinderGeometry(r0, r1, h, n);
 const cap = (r, h) => new THREE.CapsuleGeometry(r, h, 8, 20);
-const mesh = (parts, mat) => new THREE.Mesh(mergeGeometries(parts.map(([g, c]) => paint(g, c))), mat);
+export const mesh = (parts, mat) => new THREE.Mesh(mergeGeometries(parts.map(([g, c]) => paint(g, c))), mat);
 
 export function makeProps(E, sound) {
   const P = { update: [], hots: [], casters: [], floaters: [] }, { scene, u } = E, ray = new THREE.Raycaster();
