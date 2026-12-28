@@ -56,7 +56,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #card .in { padding: clamp(2rem, 6vw, 3.25rem); }
 #card h2 { font-size: clamp(1.8rem, 5vw, 2.7rem); line-height: 1.02; letter-spacing: -.025em; font-weight: 800; margin: 0 0 .7rem; }
 #card .meta { font-weight: 700; margin: 0 0 1.4rem; }
-#card ul { padding: 0; margin: 0 0 1.8rem; list-style: none; display: grid; gap: .9rem; max-width: 62ch; }
+#card ul { padding: 0; margin: 0 0 1.8rem; list-style: none; display: grid; gap: 1.5rem; max-width: 58ch; }
 #card .row { display: flex; gap: 1.5rem; flex-wrap: wrap; font-weight: 700; }
 #card .row button { text-decoration: underline; text-underline-offset: .2em; }
 
@@ -82,6 +82,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   #bar { padding: .8rem 1rem; flex-wrap: wrap; } #bar nav { gap: .95rem; font-size: .88rem; flex-wrap: wrap; } #bar .who { width: 100%; font-size: 1.05rem; padding-bottom: 0; }
   #hint { left: 1rem; right: 1rem; bottom: 3.6rem; text-align: center; } #switches { left: 1rem; right: 1rem; justify-content: center; bottom: .8rem; font-size: .88rem; }
   #actions { bottom: 3.4rem; width: calc(100vw - 2rem); } #actions .say { display: block; width: 100%; font-weight: 600; font-size: .95rem; line-height: 1.35; box-shadow: none; padding: .8rem 1rem .65rem; background: rgb(243 246 241 / .94); } #actions .say:hover { background: var(--enamel); color: var(--glaze); box-shadow: none; }
-  #actions .say b { display: block; font-size: 1.1rem; font-weight: 800; }
+  #actions .say b { display: block; font-size: 1.1rem; font-weight: 800; margin-bottom: .3rem; } #actions .say span { display: block; margin-top: .25rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }

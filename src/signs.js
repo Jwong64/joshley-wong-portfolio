@@ -1,9 +1,8 @@
-// Flat lettering as a white-on-black mask: glazed onto the lobby tiles, projected on Mercor's screen, shadowed on the waterfall.
-import { person, jobs, projects } from './content.js';
+// Lettering glazed onto the lobby tiles, as a white-on-black mask. media.js uses the type helpers.
+import { person } from './content.js';
 
 export const face = (w, px) => `${w} ${px}px "Overpass Variable", Overpass, sans-serif`;
 const F = face, NAVY = [0.018, 0.075, 0.17];
-const by = Object.fromEntries([...jobs, ...projects].map(x => [x.id, x]));
 
 export function wrap(c, text, width) {
   const out = []; let line = '';
@@ -22,14 +21,6 @@ const DRAW = {
     c.font = F(600, m(0.4)); person.line.forEach((t, i) => c.fillText(t, m(0.58), m(2.55 + i * 0.5)));
   },
 };
-for (const x of [...jobs, ...projects]) DRAW[x.id] = (c, m, w) => {
-  const small = x.id === 'clock' || x.id === 'horror';
-  const f = fit(c, x.org, 800, m(small ? 0.72 : 0.82), m(w), x.org.length > 18 ? 2 : 1); c.letterSpacing = `${-f.px * 0.025}px`; let y = m(0.05) + f.px * 0.78;
-  for (const l of f.l) { c.fillText(l, 0, y); y += f.px * 0.98; } c.letterSpacing = '0px'; y += m(-0.12);
-  if (!small || x.id === 'horror') { const r = fit(c, `${x.role.split('.')[0]}, ${x.date}`, 600, m(0.27), m(w), 2); for (const l of r.l) { c.fillText(l, m(0.02), y); y += r.px * 1.22; } y += m(0.2); }
-  const size = small ? 0.29 : x.id === 'fallacy' ? 0.42 : 0.33; c.font = F(600, m(size)); for (const l of wrap(c, x.wall, m(w))) { c.fillText(l, m(0.02), y); y += m(size * 1.3); }
-};
-
 export const ink = () => NAVY;
 
 export function drawSign(id, w, h, maxPx = 2048) {

@@ -72,8 +72,8 @@ function flipRoom() { flipGoal = flipGoal ? 0 : 1; sound.stone(); drawActions(st
 let stop = null;
 function drawActions(s, force) {
   if (s === stop && !force) return; stop = s; const el = $('#actions'); el.textContent = ''; $('#hint').style.opacity = s === 'home' ? 1 : 0; const x = find(s), sk = s && s.startsWith('skill') && skills[s[5]], add = n => el.append(n);
-  const say = (t, d) => { const p = document.createElement('p'); p.className = 'say'; p.style.margin = 0; p.innerHTML = `<b>${esc(t)}</b>${esc(d)}`; add(p); };
-  if (x) say(x.org, x.id === 'fallacy' && flipGoal ? x.flip : x.wall); else if (sk) say(sk.name, sk.items.join(', ')); else if (s === 'school') say(school.name, `${school.degree}. ${school.date}.`); else if (s === 'courses') say('Coursework', school.courses.join(', '));
+  const say = (t, ...d) => { const p = document.createElement('p'); p.className = 'say'; p.style.margin = 0; p.innerHTML = `<b>${esc(t)}</b>${d.map(l => `<span>${esc(l)}</span>`).join('')}`; add(p); };
+  if (x) say(x.org, ...(x.bits?.map(b => b.join(' ').trim()) ?? (flipGoal ? x.flip : x.wall))); else if (sk) say(sk.name, sk.items.join(', ')); else if (s === 'school') say(school.name, `${school.degree}. ${school.date}.`); else if (s === 'courses') say('Coursework', school.courses.join(', '));
   for (const [label, a] of act[s]?.() || []) { const link = typeof a === 'string' && /[:/]/.test(a), b = document.createElement(link ? 'a' : 'button'); b.textContent = label; if (link) { b.href = a; if (!a.startsWith('mailto')) b.target = '_blank'; } else { b.type = 'button'; b.onclick = typeof a === 'string' ? () => openCard(a) : a; } add(b); }
 }
 
@@ -85,10 +85,10 @@ function wire() {
   $('#view').addEventListener('webglcontextrestored', () => { E.bakeSun(P.casters); E.captureEnv(); });
   const v = $('#view'), cu = $('#cursor');
   const mv = e => { M.x = e.clientX / innerWidth * 2 - 1; M.y = 1 - e.clientY / innerHeight * 2; M.in = true; cu.classList.add('in'); cu.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; };
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mv(e); cu.classList.toggle('in', e.target === v); } if (drag.on) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.d += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; const k = 74 / innerHeight; look.x = clamp(look.x + dx * k * 1.2, -150, 150); if (e.pointerType === 'mouse') look.y = clamp(look.y + dy * k, -48, 48); else mv(e); } });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mv(e); if (e.target !== v && !drag.on) { M.x = M.y = 0; M.in = false; } cu.classList.toggle('in', e.target === v); } if (drag.on) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.d += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; const k = 74 / innerHeight; look.x = clamp(look.x + dx * k * 1.2, -150, 150); if (e.pointerType === 'mouse') look.y = clamp(look.y + dy * k, -48, 48); else mv(e); } });
   v.addEventListener('pointerdown', e => { mv(e); drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.d = 0; drag.t = performance.now(); cu.classList.add('down'); });
   addEventListener('pointercancel', () => { drag.on = false; });
-  addEventListener('pointerup', e => { if (!drag.on) return; drag.on = false; cu.classList.remove('down'); if (drag.d < 9 && performance.now() - drag.t < 600) { aim(); const b = P.pick(C.ray, C.pos); if (b) b.h.click(b.i.point); else if (C.water) { E.drop(C.water.x, C.water.z, .38, .16); sound.drip(1); } } if (e.pointerType !== 'mouse') M.x = M.y = 0; });
+  addEventListener('pointerup', e => { if (!drag.on) return; drag.on = false; cu.classList.remove('down'); if (drag.d < 9 && performance.now() - drag.t < 600) { aim(); const b = P.pick(C.ray, C.pos); if (b) b.h.click(b.i.point); else if (C.water) { E.drop(C.water.x, C.water.z, .38, .16); sound.drip(1); } } if (e.pointerType !== 'mouse') { M.x = M.y = 0; M.in = false; } });
   document.addEventListener('mouseleave', () => { M.in = false; cu.classList.remove('in'); });
   document.querySelectorAll('#bar a').forEach(a => a.onclick = e => { e.preventDefault(); history.replaceState(null, '', a.getAttribute('href')); go(a.dataset.to || 'home'); });
   $('#light').onclick = () => { sound.click(); setLight(!E.isDay); }; P.onLight = () => setLight(!E.isDay);
@@ -98,7 +98,7 @@ function wire() {
   P.signHot('contact', { from: 19.4, to: 99, label: q => ['Write an email', 'Open LinkedIn', 'Open GitHub'][row(q)], click: q => { const r = row(q); if (r === 0) location.href = `mailto:${person.email}`; else open(r === 1 ? person.linkedin : person.github, '_blank', 'noopener'); } });
   P.signHot('exitdoor', { from: 19.4, to: 99, label: 'Leave', click: leave }); { const m = new THREE.Mesh(new THREE.BoxGeometry(.4, 2.8, 1.8)); m.position.set(184.2, 1.7, -35.7); m.updateMatrixWorld(); P.hots.push({ proxy: m, from: 19.4, to: 99, label: 'Leave', click: leave }); }
 }
-const row = q => clamp(Math.floor((4.78 - q.y) / 1.0), 0, 2);
+const row = q => clamp(Math.floor((4.62 - q.y) / 1.12), 0, 2);
 // The way out leads to the lobby
 function leave() { E.fadeCol.set(1, .97, .9); fadeGoal = 1; sound.click(); setTimeout(() => { scrollTo(0, 0); cur = tgt = 0; look.x = look.y = 0; history.replaceState(null, '', ' '); setTimeout(() => { fadeGoal = 0; }, 250); }, 900); }
 
@@ -116,11 +116,11 @@ function frame(t) {
   if (flipGoal && (s.k < 13.7 || s.k > 14.25)) flipGoal = 0; flip = damp(flip, flipGoal, 2.4, dt); if (flip < .0005 && !flipGoal) flip = 0;
   // cursor drift
   const mk = calm ? 0 : 1; M.sx = damp(M.sx, M.x, 2.6, dt); M.sy = damp(M.sy, M.y, 2.6, dt); if (!drag.on) { look.x = damp(look.x, 0, 1.1, dt); look.y = damp(look.y, 0, 1.1, dt); } drag.sx = damp(drag.sx || 0, look.x, 9, dt); drag.sy = damp(drag.sy || 0, look.y, 9, dt); zoom = damp(zoom, zoomGoal, 5, dt); if (!here) zoomGoal = damp(zoomGoal, 0, 3, dt);
-  const cam = E.cam, asp = innerWidth / innerHeight, tall = clamp((1.15 - asp) / .5, 0, 1), y = (s.yaw - M.sx * 4.6 * mk * (1 - tall * .7) + drag.sx) * Math.PI / 180, p = (s.pitch + M.sy * 3.0 * mk + drag.sy) * Math.PI / 180;
+  const cam = E.cam, asp = innerWidth / innerHeight, tall = clamp((1.15 - asp) / .5, 0, 1), y = (s.yaw - M.sx * 4.6 * mk * (1 - tall * .7) + drag.sx) * Math.PI / 180, p = (s.pitch + M.sy * (M.sy < 0 ? 1.8 : 3.0) * mk + drag.sy) * Math.PI / 180;
   const a0 = s.yaw * Math.PI / 180, rx = Math.cos(a0), rz = -Math.sin(a0), sway = M.sx * .42 * mk + s.m * tall, bob = Math.sin(t * .0008) * .022 * mk;
   cam.position.set(s.p[0] + rx * sway, s.p[1] + (M.sy * .20 * mk + bob) * (Math.abs(s.p[1]) < .8 ? .2 : 1), s.p[2] + rz * sway); eul.set(p, y, 0); cam.quaternion.setFromEuler(eul); if (!calm) cam.rotateZ(-M.sx * .007);
   if (flip) { const a = flip * Math.PI, c = Math.cos(a), n = Math.sin(a), dx = cam.position.x - L.stairs.x, dy = cam.position.y - L.stairs.y; cam.position.x = L.stairs.x + dx * c - dy * n; cam.position.y = L.stairs.y + dx * n + dy * c; cam.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 0, 1), a)); }
-  cam.fov = Math.atan(clamp(.47 / asp, .384, .9) * (1 - zoom * .55)) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); C.cam.copy(cam.position);
+  cam.fov = Math.atan(clamp(.47 / asp, .384, .9) * (1 - zoom * .55)) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); C.cam.copy(cam.position); C.hover = M.in;
   // light
   day = damp(day, dayGoal, 1.7, dt); const under = cam.position.y < 0, cor = clamp(1 - Math.abs(s.k - 13.1) / .85, 0, 1); u.uDay.value = day; u.uSunAmt.value = day; u.uNight.value = 3.4 - day * 2.9; E.exposure = s.e * (1.0 + (1 - day) * .25) * (1 - P.darkness * .8);
   const nf = [.012, .035, .045]; u.uFogCol.value.set(...s.fog.map((f, i) => f * day * .95 + nf[i] * (1 - day))).multiplyScalar(1 - P.darkness * .97); if (cor > 0) u.uFogCol.value.lerp(V3(.09, .12, .07).multiplyScalar(1 - P.darkness), cor * (1 - day)); u.uFogDen.value = .0016 + cor * .010;
